@@ -1,108 +1,71 @@
 # Course Hub — Setup Guide
 
-Course Hub is the central student data app for all RCS apps.
-After this setup, **one student record = one source of truth** across:
-- Course Hub (manage here)
-- TOC-Dayplans
-- RCS Report Card Tool
-- Kawahoot
-- Group Maker
+Course Hub is the central student and course data app for the RCS apps. It runs
+on this laptop against the local `supabase-local/shared` stack. The original
+cloud Supabase project is no longer used, and the Vercel site is paused.
 
----
+For what the app owns, see `CLAUDE.md`. For who writes what, see
+`ARCHITECTURE.md` §5. For the state of the whole suite, see
+`local-stack/STATUS.md`.
 
-## Step 1 — Run the SQL migrations in Supabase
+The quickest way to run everything is the Course Hub icon from `rcs-launcher`.
+The steps below do the same by hand.
 
-Open your Supabase project SQL editor and run these files **in order**:
-
-### 1a. Student data tool (adds notes + marks tables)
-File: `../toc-dayplans/supabase/migrations/20260411000000_student_data_tool.sql`
-
-> Kawahoot no longer keeps its tables in this shared project. It runs on its own
-> Supabase stack (`supabase-local/kawahoot`), so there is no Kawahoot SQL to run here.
-
----
-
-## Step 2 — Create `.env.local` for each app
-
-Copy the same three values into every app's `.env.local`:
-
-```
-NEXT_PUBLIC_SUPABASE_URL=     ← from Supabase project settings → API
-NEXT_PUBLIC_SUPABASE_ANON_KEY= ← "anon public" key
-SUPABASE_SERVICE_ROLE_KEY=    ← "service_role" key (keep this secret!)
-```
-
-Apps that need these:
-| App | File to create/update |
-|---|---|
-| course-hub | `course-hub/.env.local` |
-| toc-dayplans | already has it |
-| rcs-report-card-tool | already has it |
-| Kawahoot | `Kawahoot/.env.local` — rename `SUPABASE_SECRET_KEY` → `SUPABASE_SERVICE_ROLE_KEY` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY` → `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
-| group-maker | `group-maker/.env.local` — add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
-
-### Kawahoot extra env vars
-```
-NEXT_PUBLIC_COURSE_HUB_URL=https://rcs-course-hub.vercel.app
-```
-
-### Group Maker extra env vars
-```
-NEXT_PUBLIC_COURSE_HUB_URL=https://rcs-course-hub.vercel.app
-NEXT_PUBLIC_KAWAHOOT_URL=https://your-kawahoot.vercel.app
-```
-
----
-
-## Step 3 — Install dependencies and run Course Hub
+## Step 1 — Start the shared stack
 
 ```bash
-cd course-hub
-npm install
-npm run dev   # runs on localhost:3000
+colima start
+cd ~/Repos-folder/supabase-local/shared && supabase start
 ```
 
----
+The stack already holds the schema and data, so there is no setup SQL to run.
+New files in `supabase/migrations/` are applied by hand; see `AGENTS.md`,
+"Migrations".
 
-## Step 4 — Migrate existing Kawahoot/Group Maker students
+## Step 2 — Check each app's `.env.local`
 
-If you had students in the old Kawahoot/Group Maker database, you need to move them.
+`supabase-local/shared/KEYS.md` says where the key values are kept. Never commit
+an `.env.local`.
 
-The easiest way is to **export them as CSV** from the old Supabase project and **import via Course Hub** (⬆ Import CSV button). The import accepts:
-- `first_name`, `last_name` columns  
-- OR a `full_name` column (auto-split on first space)
+| App | Supabase URL | Key variables |
+|---|---|---|
+| course-hub | `http://127.0.0.1:54421` | `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) |
+| toc-dayplans | `http://127.0.0.1:54421` | `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
+| rcs-report-card-tool | `http://127.0.0.1:54421` | `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_HUB_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
+| group-maker | `http://127.0.0.1:54421` | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY`, `SUPABASE_SECRET_KEY` |
+| KawaHoot | `http://127.0.0.1:54521` (its own stack) | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY`, `SUPABASE_SECRET_KEY`; see `supabase-local/kawahoot/KEYS.md` |
 
----
+Course Hub also needs `COURSE_HUB_API_KEY` (or per-app `COURSE_HUB_API_KEYS`).
+Apps that call its API send a matching `COURSE_HUB_API_KEY` to port 3005. The
+address is `COURSE_HUB_URL`, except in the Report Card Tool, where `.env.local`
+sets `NEXT_PUBLIC_COURSE_HUB_URL`.
 
-## Step 5 — Deploy
+## Step 3 — Run Course Hub
 
-Deploy course-hub to Vercel just like your other apps:
-1. Push to GitHub
-2. Import in Vercel
-3. Set the three env vars in Vercel project settings
-4. Done — the other apps reach it at the stable alias `rcs-course-hub.vercel.app`
-   via `NEXT_PUBLIC_COURSE_HUB_URL`. Use that alias rather than the
-   project-name domain, which moves if the Vercel project is renamed.
+```bash
+cd ~/Repos-folder/course-hub
+npm install                  # first time only
+npm run dev -- --port 3005   # the port the other apps expect
+```
 
-> **Do not confuse this with `NEXT_PUBLIC_HUB_SUPABASE_URL`** in
-> rcs-report-card-tool. That one is the Supabase project URL, not this site.
-> It was previously called `NEXT_PUBLIC_STUDENT_HUB_URL`, which collided with
-> the site URL of the same name in toc-dayplans.
+Open http://localhost:3005 and sign in with your staff account.
 
----
+## Adding students
 
-## How it all connects
+Use **Import CSV** on the Students page. It accepts `first_name` and `last_name`
+columns, or a `full_name` column (split on the first space).
+
+## How it connects
 
 ```
-Course Hub  ──writes──▶  public.students  (Supabase)
-                          public.classes
-                          public.enrollments
-                          public.student_notes
-                          public.student_marks
-                               │
-              ┌────────────────┼────────────────┐
-              ▼                ▼                ▼
-        TOC-Dayplans   RCS Report    Kawahoot + Group Maker
-        (reads/writes) Card Tool     (reads only)
-                       (reads/writes)
+Course Hub ──writes──▶ shared local database (54421)
+                         │
+                         ├─ Report Card Tool   reads tables directly, and the API
+                         ├─ TOC Day Plans      reads tables directly, and the API for attendance
+                         └─ Course Hub API (3005)
+                              ├─ Group Maker
+                              ├─ KawaHoot
+                              └─ Student Feedback
 ```
+
+Only Course Hub writes students, enrollments and courses.
