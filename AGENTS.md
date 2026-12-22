@@ -36,7 +36,8 @@ src/middleware.ts                     ← protects all routes except /login, /au
 ```
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_SERVICE_ROLE_KEY=   # or SUPABASE_SECRET_KEY; the app accepts either
+COURSE_HUB_API_KEY=          # the other apps' API calls need it
 ```
 
 ## Migrations

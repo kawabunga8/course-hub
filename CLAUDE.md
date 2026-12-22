@@ -19,7 +19,9 @@ Create `.env.local` with:
 ```
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_SERVICE_ROLE_KEY=   # or SUPABASE_SECRET_KEY; the app accepts either
+COURSE_HUB_API_KEY=          # shared key the other apps send
+COURSE_HUB_API_KEYS=         # optional per-app keys, see "Inter-app API keys"
 ```
 
 ## Infrastructure (2026-09-23)
@@ -49,7 +51,7 @@ in git.
 **Course Hub** is a Next.js 16 App Router app that serves as the central student data source for a suite of RCS (Richmond Christian School) tools: TOC-Dayplans, RCS Report Card Tool, Kawahoot, and Group Maker. It writes to a shared Supabase database; the other apps read from it, directly or through Course Hub's API (`src/app/api/*`). Course Hub is the only app that writes the tables below. Who actually writes what, measured from code, is in `ARCHITECTURE.md` §5.
 
 ### Supabase tables (owned here; Course Hub is the only app that writes them)
-- `public.students` — core student records (name, grade, gender, photo_url, student_number, email)
+- `public.students` — core student records (name, grade, gender, pronouns, photo_url, student_number, email). `pronouns` is free text; blank means not recorded, and the API then derives them from gender, or they/them (`src/lib/pronouns.ts`)
 - `public.enrollments` — student ↔ course, per school year, with the student's `grade_year` that year. `course_id` is authoritative.
 - `public.courses` — one row per course per school year (block, room, quarters, sort order), linked to `course_catalog` by `course_code` and grouped by `teaching_group_id`
 - `public.teaching_groups` — which courses are taught together in one room at one time (e.g. Band 10/11/12). No screen yet: SQL only.
