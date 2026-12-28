@@ -58,7 +58,7 @@ in git.
 - `public.course_catalog` — a course's stable identity across years (`code`, `status` active/dormant/retired). No screen yet.
 - `public.school_years` — canonical year list, `is_current`, `is_archived`, records-coverage dates. No screen yet.
 - `public.school_quarters` — quarter dates per school year
-- `public.block_time_defaults` — normal start and end of each period, Monday to Thursday (`mon_thu`) and Friday (`fri`), in sets that start on a date. Edited on `/quarters`; TOC Day Plans puts these times on day plans. Rules and length: `src/lib/block-times.ts`. The table was created by TOC Day Plans' schema.
+- `public.block_time_defaults` — normal start and end of each period, Monday to Thursday (`mon_thu`) and Friday (`fri`), in sets that start on a date. Edited on `/quarters` (TOC Day Plans' Block Times tab still writes it too, until that app's half of the change is merged); TOC Day Plans puts these times on day plans. Rules and length: `src/lib/block-times.ts`. The table was created by TOC Day Plans' schema.
 - `public.student_notes` — per-student timestamped notes
 - `public.student_marks` — per-student subject marks with quarter and class references
 - `public.learning_standards`, `public.learning_standard_rubrics` — versioned curriculum standards and rubrics (`/standards`)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { STARTING_TIMES, classLengthWords, lengthInMinutes, localIsoDate, planSave, problemsWith, setForDate, upcomingDates } from '../src/lib/block-times.ts'
+import { STARTING_TIMES, classLengthWords, endAfterRemoving, lengthInMinutes, localIsoDate, planSave, problemsWith, setForDate, upcomingDates } from '../src/lib/block-times.ts'
 
 // A set of rows as the database gives them, with seconds.
 const rows = (from, to = null, times = STARTING_TIMES) => ['mon_thu', 'fri'].flatMap(day => times[day].map(p => ({
@@ -44,6 +44,18 @@ test('a set saved before a later one ends where the later one starts', () => {
   for (const r of db) assert.ok(!r.effective_to || r.effective_to > r.effective_from)
 })
 
+test('a set saved for a past date changes only the days up to the next set', () => {
+  const db = save(save(rows('2026-09-01'), STARTING_TIMES, '2026-11-01'), shorter, '2026-10-01')
+  assert.deepEqual(['2026-09-30', '2026-10-01', '2026-10-31', '2026-11-01'].map(d => lastBell(db, d)), ['15:05', '14:55', '14:55', '15:05'])
+})
+
+test('saving ends a set TOC Day Plans left open, so no period has two times on one date', () => {
+  // TOC's page saves with no end date even when a later set exists, and its plan maker takes any row that covers the date.
+  const db = save([...rows('2026-12-20'), ...rows('2027-01-06')], shorter, '2027-01-06')
+  const covering = db.filter(r => r.template_key === 'mon_thu' && r.slot === 'P6' && r.effective_from <= '2027-01-07' && (!r.effective_to || r.effective_to > '2027-01-07'))
+  assert.deepEqual(covering.map(r => r.end_time), ['14:55'])
+})
+
 test('times that would mix up a day plan are refused in words', () => {
   assert.deepEqual(problemsWith(STARTING_TIMES, '2027-01-06'), [])
   const bad = (i, patch) => problemsWith({ ...STARTING_TIMES, mon_thu: STARTING_TIMES.mon_thu.map((p, n) => (n === i ? { ...p, ...patch } : p)) }, '2027-01-06')
@@ -56,3 +68,13 @@ test('times that would mix up a day plan are refused in words', () => {
 test('an empty table has no times to show', () => assert.equal(setForDate([], 'fri', '2027-01-06'), null))
 
 test('today is the date where the person is', () => assert.equal(localIsoDate(new Date(2026, 11, 27, 22, 11)), '2026-12-27'))
+
+test('removing a set lets the one before it run on to the next', () => {
+  const db = save(save(rows('2026-09-01'), shorter, '2027-01-06'), STARTING_TIMES, '2027-03-01')
+  assert.equal(endAfterRemoving(db, '2027-01-06'), '2027-03-01')
+  assert.equal(endAfterRemoving(db, '2027-03-01'), null)
+})
+
+test('a year still being typed is not a date', () => {
+  assert.match(problemsWith(STARTING_TIMES, '0027-01-06')[0], /Pick the date/)
+})

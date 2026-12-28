@@ -71,7 +71,8 @@ export function localIsoDate(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const isIsoDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+/** A real date with a believable year. A date box gives "0002-01-06" while the year is still being typed. */
+export const isUsableDate = (s: string) => /^2\d{3}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 
 /** The set in use on a date: the newest one that has started and hasn't ended. Same rule as get_block_times_for_date. */
 export function setForDate(rows: BlockTimeRow[], day: DayType, date: string): { from: string; periods: Period[] } | null {
@@ -95,7 +96,7 @@ function toPeriods(rows: BlockTimeRow[]): Period[] {
 /** What stops these times from being saved, in everyday words. Empty when they're fine. */
 export function problemsWith(times: TimesByDay, from: string): string[] {
   const problems: string[] = [];
-  if (!isIsoDate(from)) problems.push('Pick the date these times start.');
+  if (!isUsableDate(from)) problems.push('Pick the date these times start.');
   for (const day of DAY_TYPES) {
     let before: Period | null = null;
     for (const p of times[day]) {
@@ -113,9 +114,9 @@ export function problemsWith(times: TimesByDay, from: string): string[] {
 }
 
 export type SavePlan = {
-  /** The new set. A set that already starts on this date is replaced. */
+  /** The new set. A set that already starts on this date is overwritten, period by period. */
   rows: BlockTimeRow[];
-  /** Older sets to end on the new start date, one entry per day type. */
+  /** Older sets still running on this date end on it. */
   closeBefore: string;
 };
 
@@ -129,4 +130,9 @@ export function planSave(existing: BlockTimeRow[], times: TimesByDay, from: stri
     return times[day].map(p => ({ ...p, template_key: day, effective_from: from, effective_to: later[0] ?? null }));
   });
   return { rows, closeBefore: from };
+}
+
+/** Where the set before a removed one should now end: the next set's start, or never. */
+export function endAfterRemoving(existing: BlockTimeRow[], from: string): string | null {
+  return upcomingDates(existing, from)[0] ?? null;
 }
