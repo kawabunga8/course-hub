@@ -10,7 +10,7 @@ npm run build    # production build
 npm run lint     # ESLint check
 ```
 
-No test suite is configured.
+`node --test "tests/*.test.mjs"` runs the few tests there are (plain functions only, Node 22.18 or newer).
 
 ## Environment Variables
 
@@ -58,6 +58,7 @@ in git.
 - `public.course_catalog` — a course's stable identity across years (`code`, `status` active/dormant/retired). No screen yet.
 - `public.school_years` — canonical year list, `is_current`, `is_archived`, records-coverage dates. No screen yet.
 - `public.school_quarters` — quarter dates per school year
+- `public.block_time_defaults` — normal start and end of each period, Monday to Thursday (`mon_thu`) and Friday (`fri`), in sets that start on a date. Edited on `/quarters`; TOC Day Plans puts these times on day plans. Rules and length: `src/lib/block-times.ts`. The table was created by TOC Day Plans' schema.
 - `public.student_notes` — per-student timestamped notes
 - `public.student_marks` — per-student subject marks with quarter and class references
 - `public.learning_standards`, `public.learning_standard_rubrics` — versioned curriculum standards and rubrics (`/standards`)
@@ -100,7 +101,7 @@ Each route uses a thin Server Component page that wraps a `*Client.tsx` componen
 - `/students` — main app: student list, search/filter, detail panel with tabs (Info, Classes, Notes, Marks), CSV import, photo upload
 - `/students/photos` — bulk photo upload
 - `/courses` — courses per school year; `/courses/attendance` — printable attendance sheet
-- `/quarters` — quarter dates; `/standards` — learning standards; `/documents` — school reference documents
+- `/quarters` — quarter dates and class length; `/standards` — learning standards; `/documents` — school reference documents
 - `/flex` — the year's flex schedule by week, and my flex room for each flex letter
 - `/api/*` — API-key protected. GET routes are the read API for the other apps (courses, rosters, students, quarters, attendance, flex); `POST /api/admin/standards/import` is Course Hub's own standards import
 

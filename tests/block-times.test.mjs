@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { STARTING_TIMES, classLengthWords, lengthInMinutes, localIsoDate, planSave, problemsWith, setForDate, upcomingDates } from '../src/lib/block-times.ts'
+
+// A set of rows as the database gives them, with seconds.
+const rows = (from, to = null, times = STARTING_TIMES) => ['mon_thu', 'fri'].flatMap(day => times[day].map(p => ({
+  slot: p.slot, start_time: `${p.start_time}:00`, end_time: `${p.end_time}:00`, template_key: day, effective_from: from, effective_to: to,
+})))
+const shorter = { ...STARTING_TIMES, mon_thu: STARTING_TIMES.mon_thu.map(p => (p.slot === 'P6' ? { ...p, end_time: '14:55' } : p)) }
+// What the page does to the database: upsert the new set, then end the older ones.
+const save = (db, times, from) => {
+  const { rows: added, closeBefore } = planSave(db, times, from)
+  const key = r => `${r.template_key} ${r.effective_from} ${r.slot}`
+  return [...db.filter(r => !added.some(a => key(a) === key(r))), ...added].map(r =>
+    r.effective_from < closeBefore && (!r.effective_to || r.effective_to > closeBefore) ? { ...r, effective_to: closeBefore } : r)
+}
+const lastBell = (db, date) => setForDate(db, 'mon_thu', date)?.periods.at(-1).end_time
+
+test('length is worked out from start and end', () => {
+  assert.equal(lengthInMinutes({ start_time: '08:30', end_time: '09:40' }), 70)
+  assert.equal(lengthInMinutes({ start_time: '09:40', end_time: '08:30' }), null)
+  assert.equal(lengthInMinutes({ start_time: '', end_time: '08:30' }), null)
+  assert.equal(classLengthWords(STARTING_TIMES.mon_thu), '70 minutes')
+  assert.equal(classLengthWords(STARTING_TIMES.fri), '60 minutes')
+  assert.equal(classLengthWords(shorter.mon_thu), '60 to 70 minutes')
+})
+
+test('a new set starts on its date, and earlier days keep their times', () => {
+  const db = save(rows('2026-09-01'), shorter, '2027-01-06')
+  assert.equal(lastBell(db, '2027-01-05'), '15:05')
+  assert.equal(lastBell(db, '2027-01-06'), '14:55')
+  assert.deepEqual(upcomingDates(db, '2026-12-28'), ['2027-01-06'])
+})
+
+test('saving twice for the same date replaces the set', () => {
+  const db = save(save(rows('2026-09-01'), shorter, '2027-01-06'), STARTING_TIMES, '2027-01-06')
+  assert.equal(db.length, 24)
+  assert.equal(lastBell(db, '2027-01-06'), '15:05')
+})
+
+test('a set saved before a later one ends where the later one starts', () => {
+  const db = save(save(rows('2026-09-01'), STARTING_TIMES, '2027-02-01'), shorter, '2027-01-06')
+  assert.deepEqual(['2027-01-05', '2027-01-06', '2027-01-31', '2027-02-01'].map(d => lastBell(db, d)), ['15:05', '14:55', '14:55', '15:05'])
+  for (const r of db) assert.ok(!r.effective_to || r.effective_to > r.effective_from)
+})
+
+test('times that would mix up a day plan are refused in words', () => {
+  assert.deepEqual(problemsWith(STARTING_TIMES, '2027-01-06'), [])
+  const bad = (i, patch) => problemsWith({ ...STARTING_TIMES, mon_thu: STARTING_TIMES.mon_thu.map((p, n) => (n === i ? { ...p, ...patch } : p)) }, '2027-01-06')
+  assert.match(bad(1, { start_time: '09:30' })[0], /P2: it starts before P1 ends/)
+  assert.match(bad(1, { end_time: '09:00' })[0], /P2: the end has to be after the start/)
+  assert.match(bad(0, { start_time: '' })[0], /P1: fill in both times/)
+  assert.match(problemsWith(STARTING_TIMES, '')[0], /Pick the date/)
+})
+
+test('an empty table has no times to show', () => assert.equal(setForDate([], 'fri', '2027-01-06'), null))
+
+test('today is the date where the person is', () => assert.equal(localIsoDate(new Date(2026, 11, 27, 22, 11)), '2026-12-27'))
