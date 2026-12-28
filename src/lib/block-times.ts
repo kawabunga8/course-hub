@@ -42,8 +42,13 @@ export const STARTING_TIMES: TimesByDay = {
   ],
 };
 
-const NOT_A_CLASS = ['flex', 'chapel', 'lunch'];
-export const isClassPeriod = (slot: string) => !NOT_A_CLASS.includes(slot.trim().toLowerCase());
+// A TOC may cover any period: a class, CLE or Flex, chapel or lunch supervision.
+// CLE and Flex share one slot, stored as "Flex", and the block rotation says which it is that day.
+const OTHER_PERIODS: Record<string, string> = { flex: 'CLE or Flex', chapel: 'Chapel', lunch: 'Lunch supervision' };
+const otherPeriod = (slot: string): string | undefined => OTHER_PERIODS[slot.trim().toLowerCase()];
+
+/** What to call a period on screen. The stored name stays as it is, because TOC Day Plans looks for it. */
+export const periodName = (slot: string): string => otherPeriod(slot) ?? slot;
 
 function toMinutes(time: string): number | null {
   const m = /^(\d{2}):(\d{2})/.exec(time ?? '');
@@ -58,12 +63,18 @@ export function lengthInMinutes(p: Pick<Period, 'start_time' | 'end_time'>): num
   return start === null || end === null || end <= start ? null : end - start;
 }
 
-/** "70 minutes", or "60 to 70 minutes" when the classes differ. Null if there is nothing to say. */
-export function classLengthWords(periods: Period[]): string | null {
-  const lengths = periods.filter(p => isClassPeriod(p.slot)).map(lengthInMinutes).filter((n): n is number => n !== null);
-  if (!lengths.length) return null;
-  const [min, max] = [Math.min(...lengths), Math.max(...lengths)];
-  return min === max ? `${min} minutes` : `${min} to ${max} minutes`;
+/** "Class: 70 minutes", "CLE or Flex: 50 minutes" and so on, or "60 to 70 minutes" when the classes differ. */
+export function lengthsInWords(periods: Period[]): { name: string; length: string }[] {
+  const byName = new Map<string, number[]>();
+  for (const p of periods) {
+    const minutes = lengthInMinutes(p);
+    const name = otherPeriod(p.slot) ?? 'Class';
+    if (minutes !== null) byName.set(name, [...(byName.get(name) ?? []), minutes]);
+  }
+  return [...byName].map(([name, all]) => {
+    const [min, max] = [Math.min(...all), Math.max(...all)];
+    return { name, length: min === max ? `${min} minutes` : `${min} to ${max} minutes` };
+  });
 }
 
 /** Today's date where the person is. toISOString() would give tomorrow's in a BC evening. */
@@ -101,12 +112,12 @@ export function problemsWith(times: TimesByDay, from: string): string[] {
     let before: Period | null = null;
     for (const p of times[day]) {
       if (toMinutes(p.start_time) === null || toMinutes(p.end_time) === null) {
-        problems.push(`${DAY_LABEL[day]}, ${p.slot}: fill in both times.`);
+        problems.push(`${DAY_LABEL[day]}, ${periodName(p.slot)}: fill in both times.`);
         continue;
       }
-      if (lengthInMinutes(p) === null) problems.push(`${DAY_LABEL[day]}, ${p.slot}: the end has to be after the start.`);
+      if (lengthInMinutes(p) === null) problems.push(`${DAY_LABEL[day]}, ${periodName(p.slot)}: the end has to be after the start.`);
       // TOC Day Plans pairs periods with blocks by their order in the day, so the order must hold.
-      else if (before && p.start_time < before.end_time) problems.push(`${DAY_LABEL[day]}, ${p.slot}: it starts before ${before.slot} ends.`);
+      else if (before && p.start_time < before.end_time) problems.push(`${DAY_LABEL[day]}, ${periodName(p.slot)}: it starts before ${periodName(before.slot)} ends.`);
       before = p;
     }
   }

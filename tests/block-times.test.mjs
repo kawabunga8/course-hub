@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { STARTING_TIMES, classLengthWords, endAfterRemoving, lengthInMinutes, localIsoDate, planSave, problemsWith, setForDate, upcomingDates } from '../src/lib/block-times.ts'
+import { STARTING_TIMES, endAfterRemoving, lengthInMinutes, lengthsInWords, localIsoDate, planSave, problemsWith, setForDate, upcomingDates } from '../src/lib/block-times.ts'
 
 // A set of rows as the database gives them, with seconds.
 const rows = (from, to = null, times = STARTING_TIMES) => ['mon_thu', 'fri'].flatMap(day => times[day].map(p => ({
@@ -20,9 +20,16 @@ test('length is worked out from start and end', () => {
   assert.equal(lengthInMinutes({ start_time: '08:30', end_time: '09:40' }), 70)
   assert.equal(lengthInMinutes({ start_time: '09:40', end_time: '08:30' }), null)
   assert.equal(lengthInMinutes({ start_time: '', end_time: '08:30' }), null)
-  assert.equal(classLengthWords(STARTING_TIMES.mon_thu), '70 minutes')
-  assert.equal(classLengthWords(STARTING_TIMES.fri), '60 minutes')
-  assert.equal(classLengthWords(shorter.mon_thu), '60 to 70 minutes')
+  const words = periods => lengthsInWords(periods).map(x => `${x.name} ${x.length}`)
+  assert.deepEqual(words(STARTING_TIMES.fri), ['Class 60 minutes', 'Chapel 50 minutes', 'Lunch supervision 50 minutes'])
+  assert.equal(words(shorter.mon_thu)[0], 'Class 60 to 70 minutes')
+})
+
+test('CLE, Flex and lunch have their own length, because a TOC may cover them', () => {
+  const words = lengthsInWords(STARTING_TIMES.mon_thu).map(x => `${x.name} ${x.length}`)
+  assert.deepEqual(words, ['Class 70 minutes', 'CLE or Flex 50 minutes', 'Lunch supervision 45 minutes'])
+  // The saved name must stay "Flex", which is what TOC Day Plans looks for.
+  assert.ok(planSave([], STARTING_TIMES, '2027-01-06').rows.some(r => r.slot === 'Flex'))
 })
 
 test('a new set starts on its date, and earlier days keep their times', () => {

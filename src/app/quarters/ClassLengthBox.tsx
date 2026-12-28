@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import {
-  DAY_LABEL, DAY_TYPES, STARTING_TIMES, classLengthWords, endAfterRemoving, isClassPeriod, isUsableDate,
-  lengthInMinutes, localIsoDate, planSave, problemsWith, setForDate, upcomingDates,
+  DAY_LABEL, DAY_TYPES, STARTING_TIMES, endAfterRemoving, isUsableDate, lengthInMinutes,
+  lengthsInWords, localIsoDate, periodName, planSave, problemsWith, setForDate, upcomingDates,
   type BlockTimeRow, type DayType, type TimesByDay,
 } from '@/lib/block-times';
 
@@ -172,7 +172,8 @@ export default function ClassLengthBox() {
     <section style={{ marginTop: 32 }}>
       <h2 style={{ color: RCS.deepNavy, marginBottom: 6 }}>Class length</h2>
       <p style={{ fontSize: 13, color: '#555', margin: '0 0 16px', maxWidth: 640 }}>
-        Set when each period starts and ends on a normal day. The length is worked out for you.
+        Set when each class, CLE or Flex, chapel and lunch starts and ends on a normal day. The length is
+        worked out for you. A TOC may cover any of them.
         TOC-Dayplans uses these as the normal times.
       </p>
 
@@ -203,7 +204,7 @@ export default function ClassLengthBox() {
               <div key={day}>
                 <div style={{ fontWeight: 900, color: RCS.deepNavy }}>{DAY_LABEL[day]}</div>
                 <div style={{ fontSize: 13, marginBottom: 6 }}>
-                  {classLengthWords(times[day]) ? <>A class is <b>{classLengthWords(times[day])}</b></> : 'Fill in the times to see the length'}
+                  {lengthsInWords(times[day]).map(({ name, length }) => <div key={name}>{name}: <b>{length}</b></div>)}
                 </div>
                 <table style={{ borderCollapse: 'collapse' }}>
                   <thead>
@@ -214,13 +215,13 @@ export default function ClassLengthBox() {
                       const minutes = lengthInMinutes(p);
                       return (
                         <tr key={p.slot}>
-                          <th scope="row" style={{ ...cell, fontWeight: isClassPeriod(p.slot) ? 900 : 500, color: RCS.midBlue }}>{p.slot}</th>
+                          <th scope="row" style={{ ...cell, fontWeight: 900, color: RCS.midBlue }}>{periodName(p.slot)}</th>
                           <td style={cell}>
-                            <input type="time" aria-label={`${DAY_LABEL[day]}, ${p.slot} start`} value={p.start_time} disabled={busy}
+                            <input type="time" aria-label={`${DAY_LABEL[day]}, ${periodName(p.slot)} start`} value={p.start_time} disabled={busy}
                               onChange={e => change(day, i, { start_time: e.target.value })} style={input} />
                           </td>
                           <td style={cell}>
-                            <input type="time" aria-label={`${DAY_LABEL[day]}, ${p.slot} end`} value={p.end_time} disabled={busy}
+                            <input type="time" aria-label={`${DAY_LABEL[day]}, ${periodName(p.slot)} end`} value={p.end_time} disabled={busy}
                               onChange={e => change(day, i, { end_time: e.target.value })} style={input} />
                           </td>
                           <td style={{ ...cell, whiteSpace: 'nowrap' }}>{minutes === null ? '—' : `${minutes} min`}</td>
