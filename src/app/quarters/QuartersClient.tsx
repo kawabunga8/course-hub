@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import Banner from '@/components/Banner';
 import { currentSchoolYear } from '@/lib/school-year';
+import ClassLengthBox from './ClassLengthBox';
 
 type QuarterRow = { id: number; label: string; start_date: string; end_date: string; school_year: string };
 
@@ -196,6 +197,7 @@ export default function QuartersClient() {
           {status === 'saving' ? 'Saving…' : 'Save quarters'}
         </button>
       </div>
+      <ClassLengthBox />
       </div>
     </div>
   );
