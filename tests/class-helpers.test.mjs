@@ -114,3 +114,17 @@ test('students who graduated before the year are left out, unless one is already
   assert.equal(canBeTa({ id: 'a', graduated_year: null }, '2026-27', none), true)
   assert.equal(canBeTa({ id: 'a', graduated_year: '2025-26' }, '2026-27', new Set(['a'])), true)
 })
+
+test('a small word is still found when it is part of the first name', () => {
+  assert.ok(found('Van Anh', 'Oakley', 'Van helps with books'))
+})
+
+test('a short name with an "s" is found, and "in a group" is fine for a student called Ina', () => {
+  assert.ok(found('Ben', 'Vane', 'Bens group'))
+  assert.equal(found('Ina', 'Vane', 'works in a group'), null)
+})
+
+test("the EA box can't hold the student TA's whole name, but an EA may share a last name", () => {
+  assert.match(problems({ ta_student_id: 's1', ea_name: 'Wren Oakley' }).join(), /is the student TA’s name/)
+  assert.deepEqual(problems({ ta_student_id: 's1', ea_name: 'Ms. Oakley' }), [])
+})

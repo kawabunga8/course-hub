@@ -44,9 +44,11 @@ export function canBeTa(s: { id: string; graduated_year?: string | null }, schoo
 const PLAIN: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' };
 const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[łøđðıßæœþ]/g, (c) => PLAIN[c]);
 const wordsOf = (text: string) => text.normalize('NFC').match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
-// Small words inside longer names, such as "de la". They aren't the name by themselves.
+// Small words inside longer last names, such as "de la". They aren't the name by themselves.
 const JOINERS = new Set(['al', 'da', 'de', 'del', 'der', 'di', 'dos', 'du', 'el', 'la', 'le', 'van', 'von']);
 // Chinese, Japanese and Korean are written without a space after a name.
+// Everyday words that look like a short name with an "s" on the end (Thi, Doe).
+const NOT_A_NAME = new Set(['this', 'does']);
 const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 /**
@@ -60,16 +62,18 @@ export function nameInJob(job: string, student: StudentName | undefined): string
   for (const name of [student.first_name, student.last_name]) {
     const parts = wordsOf(name).map(fold);
     names.add(parts.join(''));
-    for (const part of parts) if (part.length > 1 && !(parts.length > 1 && JOINERS.has(part))) names.add(part);
+    for (const part of parts) if (part.length > 1 && !(name === student.last_name && parts.length > 1 && JOINERS.has(part))) names.add(part);
   }
   names.delete('');
-  const isName = (w: string) => names.has(w) || (w.length > 4 && w.endsWith('s') && names.has(w.slice(0, -1)));
+  const isName = (w: string) => names.has(w) || (w.length > 3 && w.endsWith('s') && !NOT_A_NAME.has(w) && names.has(w.slice(0, -1)));
 
   const typed = wordsOf(job);
   for (let size = 1; size <= 4; size++) {
     for (let i = 0; i + size <= typed.length; i++) {
       const run = typed.slice(i, i + size);
-      if (isName(fold(run.join('')))) return run.join(' ');
+      const joined = fold(run.join(''));
+      // "in a group" doesn't name a student called Ina.
+      if ((size === 1 || joined.length > 4) && isName(joined)) return run.join(' ');
     }
   }
   const all = fold(typed.join(''));
@@ -85,6 +89,10 @@ export function problemsWith(h: Helpers, students: StudentName[]): string[] {
   for (const [whose, job] of [['TA', h.ta_job], ['EA', h.ea_job]]) {
     const found = nameInJob(job, student);
     if (found) problems.push(`The ${whose}’s job says “${found}”, which is part of the student TA’s name. A TOC would see it, so use other words.`);
+  }
+  // An EA may share a last name with the student, so only the student's whole name is refused here.
+  if (student && nameInJob(h.ea_name, { ...student, last_name: '' }) && nameInJob(h.ea_name, { ...student, first_name: '' })) {
+    problems.push('The EA’s name is the student TA’s name. A TOC would see it, so take it out.');
   }
   if (h.ea_job.trim() && !h.ea_name.trim()) problems.push('Type the EA’s name, or clear the EA’s job.');
   return problems;

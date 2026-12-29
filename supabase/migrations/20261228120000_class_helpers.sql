@@ -24,6 +24,7 @@ comment on column public.class_helpers.ta_student_id is
 alter table public.class_helpers enable row level security;
 revoke all on public.class_helpers from anon;
 revoke truncate, references, trigger on public.class_helpers from authenticated;
+grant select, insert, update, delete on public.class_helpers to authenticated, service_role;
 
 do $$
 begin

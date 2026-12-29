@@ -296,6 +296,7 @@ How the other apps read:
 - **Report Card Tool** reads `students`, `courses` and `enrollments` directly,
   and the API through its `app/api/course-hub/*` routes.
 - **TOC Day Plans** reads `classes`, `courses`, `school_quarters` and `block_time_defaults` directly,
+  (and will read the jobs and the EA's name in `class_helpers`, never the link to the student),
   and the attendance sheet through `/api/attendance`.
 
 ### `classes` stays, as a generated and locked table
