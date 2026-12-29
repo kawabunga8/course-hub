@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import Banner from '@/components/Banner';
+import HelpersBox from './HelpersBox';
 
 type Course = {
   id: string;
@@ -275,6 +276,8 @@ export default function CoursesClient() {
           </div>
         </div>
       ))}
+
+      <HelpersBox key={selectedYear} schoolYear={selectedYear} />
       </div>
     </div>
   );

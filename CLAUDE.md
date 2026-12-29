@@ -55,6 +55,7 @@ in git.
 - `public.enrollments` — student ↔ course, per school year, with the student's `grade_year` that year. `course_id` is authoritative.
 - `public.courses` — one row per course per school year (block, room, quarters, sort order), linked to `course_catalog` by `course_code` and grouped by `teaching_group_id`
 - `public.teaching_groups` — which courses are taught together in one room at one time (e.g. Band 10/11/12). No screen yet: SQL only.
+- `public.class_helpers` — each teaching group's student TA (a link to `students`), the TA's job, and the EA's name and job. Edited on `/courses`. TOC Day Plans reads the job and EA columns, and must never read `ta_student_id`: a plan shows a student TA's job, not the name. Rules: `src/lib/class-helpers.ts`
 - `public.course_catalog` — a course's stable identity across years (`code`, `status` active/dormant/retired). No screen yet.
 - `public.school_years` — canonical year list, `is_current`, `is_archived`, records-coverage dates. No screen yet.
 - `public.school_quarters` — quarter dates per school year
@@ -100,7 +101,7 @@ Each route uses a thin Server Component page that wraps a `*Client.tsx` componen
 - `/login` — email/password sign-in + forgot password (sends reset email to `/auth/callback`)
 - `/students` — main app: student list, search/filter, detail panel with tabs (Info, Classes, Notes, Marks), CSV import, photo upload
 - `/students/photos` — bulk photo upload
-- `/courses` — courses per school year; `/courses/attendance` — printable attendance sheet
+- `/courses` — courses per school year, and each class's TA and EA; `/courses/attendance` — printable attendance sheet
 - `/quarters` — quarter dates and class length; `/standards` — learning standards; `/documents` — school reference documents
 - `/flex` — the year's flex schedule by week, and my flex room for each flex letter
 - `/api/*` — API-key protected. GET routes are the read API for the other apps (courses, rosters, students, quarters, attendance, flex); `POST /api/admin/standards/import` is Course Hub's own standards import
