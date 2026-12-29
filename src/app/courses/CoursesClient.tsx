@@ -60,6 +60,7 @@ export default function CoursesClient() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loadStatus, setLoadStatus] = useState<'loading' | 'idle' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [helpersUnsaved, setHelpersUnsaved] = useState(false);
 
   const [showAdd, setShowAdd] = useState(false);
   const [addForm, setAddForm] = useState<CourseForm>(emptyForm);
@@ -173,6 +174,11 @@ export default function CoursesClient() {
     load();
   }
 
+  function pickYear(year: string) {
+    if (helpersUnsaved && !window.confirm('Some TA and EA changes aren’t saved. Change the year and lose them?')) return;
+    setSelectedYear(year);
+  }
+
   return (
     <div style={{ minHeight: '100vh', background: '#f0f4f8', fontFamily: 'system-ui, sans-serif' }}>
       <Banner active="courses" />
@@ -186,7 +192,7 @@ export default function CoursesClient() {
           >
             TOC attendance sheet
           </a>
-          <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)} style={{ padding: 8, border: `1px solid ${RCS.gold}`, borderRadius: 8, background: RCS.paleGold, color: RCS.deepNavy, fontWeight: 900 }}>
+          <select value={selectedYear} onChange={(e) => pickYear(e.target.value)} style={{ padding: 8, border: `1px solid ${RCS.gold}`, borderRadius: 8, background: RCS.paleGold, color: RCS.deepNavy, fontWeight: 900 }}>
             {KNOWN_YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
           <button
@@ -277,7 +283,7 @@ export default function CoursesClient() {
         </div>
       ))}
 
-      <HelpersBox key={selectedYear} schoolYear={selectedYear} />
+      <HelpersBox key={selectedYear} schoolYear={selectedYear} onUnsaved={setHelpersUnsaved} />
       </div>
     </div>
   );

@@ -27,16 +27,53 @@ export const toRow = (teaching_group_id: string, h: Helpers): HelperRow => ({
 export const sameHelpers = (a: Helpers, b: Helpers) =>
   (Object.keys(NO_HELPERS) as Array<keyof Helpers>).every((k) => a[k].trim() === b[k].trim());
 
-// Names that are also everyday words. In small letters they are the word: "will pull 5 students".
-const EVERYDAY = new Set(['art', 'chase', 'christian', 'drew', 'faith', 'grace', 'grant', 'hope', 'joy', 'june', 'long', 'mark', 'may', 'pat', 'rose', 'sky', 'will', 'young']);
+/** What to save: only the half that changed, so a TA saved in one tab doesn't wipe an EA saved in another. */
+export function changedPart(id: string, now: Helpers, before: Helpers): Partial<HelperRow> & { teaching_group_id: string } {
+  const { teaching_group_id, ta_student_id, ta_job, ea_name, ea_job } = toRow(id, now);
+  const ta = now.ta_student_id !== before.ta_student_id || now.ta_job.trim() !== before.ta_job.trim();
+  const ea = now.ea_name.trim() !== before.ea_name.trim() || now.ea_job.trim() !== before.ea_job.trim();
+  return { teaching_group_id, ...(ta && { ta_student_id, ta_job }), ...(ea && { ea_name, ea_job }) };
+}
 
-const words = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+/** Students to pick from: not those who graduated before this school year, unless one is already saved as a TA. */
+export function canBeTa(s: { id: string; graduated_year?: string | null }, schoolYear: string, savedIds: Set<string>): boolean {
+  return savedIds.has(s.id) || !s.graduated_year || !(parseInt(s.graduated_year, 10) < parseInt(schoolYear, 10));
+}
 
-/** The word in the job that is part of the student's name, or null. Accents and capitals don't matter. */
+// Letters that don't split into a plain letter and an accent.
+const PLAIN: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' };
+const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[łøđðıßæœþ]/g, (c) => PLAIN[c]);
+const wordsOf = (text: string) => text.normalize('NFC').match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+// Small words inside longer names, such as "de la". They aren't the name by themselves.
+const JOINERS = new Set(['al', 'da', 'de', 'del', 'der', 'di', 'dos', 'du', 'el', 'la', 'le', 'van', 'von']);
+// Chinese, Japanese and Korean are written without a space after a name.
+const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/**
+ * The part of the text that is the student's first or last name, or null.
+ * It finds a name with an "s" on the end, and one that is split or joined ("Anne-Marie", "Annemarie").
+ * A name that is also a word ("Will", "Hope") is always found. Saving it by mistake is worse than typing another word.
+ */
 export function nameInJob(job: string, student: StudentName | undefined): string | null {
   if (!student) return null;
-  const parts = new Set(words(`${student.first_name} ${student.last_name}`).map((w) => w.toLowerCase()).filter((w) => w.length > 1));
-  return words(job).find((w) => parts.has(w.toLowerCase()) && !(EVERYDAY.has(w) && w === w.toLowerCase())) ?? null;
+  const names = new Set<string>();
+  for (const name of [student.first_name, student.last_name]) {
+    const parts = wordsOf(name).map(fold);
+    names.add(parts.join(''));
+    for (const part of parts) if (part.length > 1 && !(parts.length > 1 && JOINERS.has(part))) names.add(part);
+  }
+  names.delete('');
+  const isName = (w: string) => names.has(w) || (w.length > 4 && w.endsWith('s') && names.has(w.slice(0, -1)));
+
+  const typed = wordsOf(job);
+  for (let size = 1; size <= 4; size++) {
+    for (let i = 0; i + size <= typed.length; i++) {
+      const run = typed.slice(i, i + size);
+      if (isName(fold(run.join('')))) return run.join(' ');
+    }
+  }
+  const all = fold(typed.join(''));
+  return [...names].find((n) => n.length > 1 && NO_SPACES.test(n) && all.includes(n)) ?? null;
 }
 
 /** Why these can't be saved yet, in plain words. Empty when they can. */
@@ -45,8 +82,10 @@ export function problemsWith(h: Helpers, students: StudentName[]): string[] {
   const student = students.find((s) => s.id === h.ta_student_id);
   if (h.ta_job.trim() && !h.ta_student_id) problems.push('Pick the student TA, or clear the TA’s job. If this person is an adult, use the EA boxes.');
   if (h.ta_student_id && !student) problems.push('The student TA isn’t in the list any more. Pick another student, or choose No TA.');
-  const found = nameInJob(h.ta_job, student);
-  if (found) problems.push(`The TA’s job says “${found}”, which is part of the student’s name. A TOC would see it, so take it out.`);
+  for (const [whose, job] of [['TA', h.ta_job], ['EA', h.ea_job]]) {
+    const found = nameInJob(job, student);
+    if (found) problems.push(`The ${whose}’s job says “${found}”, which is part of the student TA’s name. A TOC would see it, so use other words.`);
+  }
   if (h.ea_job.trim() && !h.ea_name.trim()) problems.push('Type the EA’s name, or clear the EA’s job.');
   return problems;
 }

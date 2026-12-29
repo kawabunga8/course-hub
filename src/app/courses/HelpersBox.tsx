@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import {
-  NO_HELPERS, problemsWith, sameHelpers, studentLabels, toForm, toRow,
+  NO_HELPERS, canBeTa, changedPart, problemsWith, sameHelpers, studentLabels, toForm,
   type HelperRow, type Helpers, type StudentName,
 } from '@/lib/class-helpers';
 
@@ -13,7 +13,7 @@ const RCS = {
 } as const;
 
 type Group = { id: string; name: string; block: string | null };
-type Student = StudentName & { student_number: string | null };
+type Student = StudentName & { student_number: string | null; graduated_year: string | null };
 
 const label = { display: 'grid', gap: 4, fontSize: 12, color: RCS.midBlue, minWidth: 0 } as const;
 const input = { padding: 6, border: `1px solid ${RCS.deepNavy}`, borderRadius: 6, width: '100%', boxSizing: 'border-box', fontSize: 14 } as const;
@@ -28,23 +28,54 @@ function errorWords(e: { code?: string; message?: string }): string {
     return "This account can't change TAs and EAs. Sign in with a staff account that can edit.";
   }
   if (e.code === '42P01' || e.code === 'PGRST205') return 'The database has no table for TAs and EAs yet (class_helpers).';
+  if (e.code === '23503') return 'That student or class was just deleted. Reload the page.';
   if (/failed to fetch|load failed|networkerror/i.test(e.message ?? '')) return "Course Hub couldn't reach the database. Check that it's running, then try again.";
   return e.message || 'Something went wrong. Try again.';
 }
 
+// The database gives at most 1000 rows at a time.
+async function readStudents() {
+  const all: Student[] = [];
+  for (;;) {
+    const { data, error } = await getSupabaseClient().from('students').select('id,first_name,last_name,student_number,graduated_year')
+      .order('last_name').order('first_name').order('id').range(all.length, all.length + 999);
+    if (error) return { data: null, error };
+    all.push(...(data as Student[]));
+    if (data.length < 1000) return { data: all, error: null };
+  }
+}
+
 /** Each class's TA and EA for one school year. Give it the year as its key, so a new year starts fresh. */
-export default function HelpersBox({ schoolYear }: { schoolYear: string }) {
+export default function HelpersBox({ schoolYear, onUnsaved }: { schoolYear: string; onUnsaved: (unsaved: boolean) => void }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [error, setError] = useState<string | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [saved, setSaved] = useState<Map<string, Helpers>>(new Map());
 
+  const [unsavedIds, setUnsavedIds] = useState<ReadonlySet<string>>(new Set());
+  const markUnsaved = useCallback((id: string, unsaved: boolean) => setUnsavedIds((prev) => {
+    if (prev.has(id) === unsaved) return prev;
+    const next = new Set(prev);
+    if (unsaved) next.add(id); else next.delete(id);
+    return next;
+  }), []);
+  const unsaved = unsavedIds.size > 0;
+
+  // Leaving the page asks first, and so does changing the year (CoursesClient).
+  useEffect(() => {
+    onUnsaved(unsaved);
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => { window.removeEventListener('beforeunload', ask); onUnsaved(false); };
+  }, [unsaved, onUnsaved]);
+
   const load = useCallback(async () => {
     const sb = getSupabaseClient();
     const [g, s] = await Promise.all([
       sb.from('teaching_groups').select('id,name,block').eq('school_year', schoolYear).order('block').order('name'),
-      sb.from('students').select('id,first_name,last_name,student_number').order('last_name').order('first_name'),
+      readStudents(),
     ]);
     const found = (g.data ?? []) as Group[];
     const h = g.error || s.error ? null : await sb.from('class_helpers')
@@ -53,8 +84,10 @@ export default function HelpersBox({ schoolYear }: { schoolYear: string }) {
     // Empty boxes would look as if nobody had been set.
     if (failed) { setError(errorWords(failed)); setStatus('failed'); return; }
     setGroups(found);
-    setStudents((s.data ?? []) as Student[]);
-    setSaved(new Map(((h?.data ?? []) as HelperRow[]).map((r) => [r.teaching_group_id, toForm(r)])));
+    const rows = (h?.data ?? []) as HelperRow[];
+    const tas = new Set(rows.flatMap((r) => r.ta_student_id ?? []));
+    setStudents((s.data ?? []).filter((x) => canBeTa(x, schoolYear, tas)));
+    setSaved(new Map(rows.map((r) => [r.teaching_group_id, toForm(r)])));
     setStatus('ready');
   }, [schoolYear]);
 
@@ -79,15 +112,16 @@ export default function HelpersBox({ schoolYear }: { schoolYear: string }) {
       )}
       {status === 'ready' && !groups.length && <div>No classes are set up for {schoolYear}.</div>}
       {status === 'ready' && groups.map((g) => (
-        <ClassLine key={g.id} group={g} students={students} labels={labels} saved={saved.get(g.id) ?? NO_HELPERS}
+        <ClassLine key={g.id} group={g} students={students} labels={labels} saved={saved.get(g.id) ?? NO_HELPERS} onUnsaved={markUnsaved}
           onSaved={(h) => setSaved((prev) => new Map(prev).set(g.id, h))} />
       ))}
     </section>
   );
 }
 
-function ClassLine({ group, students, labels, saved, onSaved }: {
+function ClassLine({ group, students, labels, saved, onSaved, onUnsaved }: {
   group: Group; students: Student[]; labels: Map<string, string>; saved: Helpers; onSaved: (h: Helpers) => void;
+  onUnsaved: (id: string, unsaved: boolean) => void;
 }) {
   const [form, setForm] = useState<Helpers>(saved);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -95,17 +129,17 @@ function ClassLine({ group, students, labels, saved, onSaved }: {
 
   const title = `${group.block ? `${group.block === 'CLE' ? '' : 'Block '}${group.block}: ` : ''}${group.name}`;
   const changed = !sameHelpers(form, saved);
-  const problems = changed ? problemsWith(form, students) : [];
+  const problems = problemsWith(form, students);
+  useEffect(() => { onUnsaved(group.id, changed); }, [group.id, changed, onUnsaved]);
   const busy = status === 'saving';
   const change = (patch: Partial<Helpers>) => { setForm((f) => ({ ...f, ...patch })); setStatus('idle'); setError(null); };
 
   async function save() {
     setStatus('saving');
     setError(null);
-    const row = toRow(group.id, form);
     const { data, error: saveError } = await getSupabaseClient()
       .from('class_helpers')
-      .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'teaching_group_id' })
+      .upsert({ ...changedPart(group.id, form, saved), updated_at: new Date().toISOString() }, { onConflict: 'teaching_group_id' })
       .select('teaching_group_id,ta_student_id,ta_job,ea_name,ea_job')
       .single();
     if (saveError || !data) { setError(`Nothing was saved. ${errorWords(saveError ?? {})}`); setStatus('idle'); return; }
