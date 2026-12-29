@@ -279,6 +279,7 @@ after changes rather than trusting this table.
 | `learning_standards`, `learning_standard_rubrics`, `school_documents` | Course Hub | Course Hub (`/standards`, `/documents`). The Report Card Tool's standards editor writes its own `rcs.learning_standards`, not these. |
 | `flex_days`, `flex_rooms` | Course Hub | Course Hub. `flex_rooms` from `/flex`; `flex_days` only by importing the VP office's flex schedule sheet (`supabase-local/shared/data/`, outside git because it names staff). Read by other apps through `/api/flex`. |
 | `block_time_defaults` | Course Hub | Course Hub (Class length on `/quarters`). TOC Day Plans' Block Times tab also writes it until that app's half of the change is merged; then it only reads. |
+| `class_helpers` | Course Hub | Course Hub (TA and EA on `/courses`). TOC Day Plans reads the jobs and the EA's name, never the link to the student. |
 | `teaching_groups`, `course_catalog`, `school_years` | Course Hub | **No app.** Course Hub has no screen for them, so they change only by SQL. See "What's left". |
 | `classes` | Nobody — generated | Rebuilt from each teaching group and its courses by `sync_class_from_teaching_group` (triggers `courses_sync_class`, `teaching_groups_sync`). See below. |
 | `enrollments.class_id` | Nobody — generated | `trg_enrollments_fill_course_class` derives it from `course_id`, which is authoritative. |
@@ -295,6 +296,7 @@ How the other apps read:
 - **Report Card Tool** reads `students`, `courses` and `enrollments` directly,
   and the API through its `app/api/course-hub/*` routes.
 - **TOC Day Plans** reads `classes`, `courses`, `school_quarters` and `block_time_defaults` directly,
+  (and will read the jobs and the EA's name in `class_helpers`, never the link to the student),
   and the attendance sheet through `/api/attendance`.
 
 ### `classes` stays, as a generated and locked table
